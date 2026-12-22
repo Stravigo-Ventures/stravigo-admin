@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabase';
 import { JobOpening, Applicant } from '../types';
+import MarkdownEditor from '../components/MarkdownEditor';
 import { 
   Plus, 
   MapPin, 
@@ -30,6 +31,27 @@ import {
   AlignLeft
 } from 'lucide-react';
 
+// The website saves applications to `job_applications` with its own column names
+// (phone_number, cv_url, answers as a JSON string). Convert a row to the shape this page uses.
+const toApplicant = (row: any): Applicant => {
+  let answers = row.answers;
+  if (typeof answers === 'string') {
+    try {
+      answers = JSON.parse(answers);
+    } catch {
+      answers = [];
+    }
+  }
+  return {
+    ...row,
+    job_id: row.job_opening_id,
+    phone: row.phone_number,
+    resume_url: row.cv_url,
+    status: row.status === 'submitted' ? 'new' : row.status,
+    answers: Array.isArray(answers) ? answers : [],
+  };
+};
+
 const Careers: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'vacancies' | 'applicants'>('vacancies');
   const [jobs, setJobs] = useState<JobOpening[]>([]);
@@ -40,6 +62,7 @@ const Careers: React.FC = () => {
   const [editingJob, setEditingJob] = useState<Partial<JobOpening> | null>(null);
   const [viewingApplicant, setViewingApplicant] = useState<Applicant | null>(null);
   const [saving, setSaving] = useState(false);
+  const [descriptionUploading, setDescriptionUploading] = useState(false);
 
   useEffect(() => {
     if (activeTab === 'vacancies') {
@@ -64,11 +87,12 @@ const Careers: React.FC = () => {
     setLoading(true);
     // Explicitly fetching job_openings(role_title) to display which role they applied for
     const { data, error } = await supabase
-      .from('job_applicants')
+      .from('job_applications')
       .select('*, job_openings(role_title)')
       .order('created_at', { ascending: false });
     
-    if (data) setApplicants(data);
+    if (error) alert('Could not load applicants: ' + error.message);
+    if (data) setApplicants(data.map(toApplicant));
     setLoading(false);
   };
 
@@ -126,7 +150,7 @@ const Careers: React.FC = () => {
 
   const updateApplicantStatus = async (id: string, status: string) => {
     const { error } = await supabase
-      .from('job_applicants')
+      .from('job_applications')
       .update({ status })
       .eq('id', id);
     
@@ -135,6 +159,8 @@ const Careers: React.FC = () => {
       if (viewingApplicant?.id === id) {
         setViewingApplicant(prev => prev ? { ...prev, status: status as any } : null);
       }
+    } else {
+      alert('Could not update status: ' + error.message);
     }
   };
 
@@ -152,7 +178,7 @@ const Careers: React.FC = () => {
 
   const handleDeleteApplicant = async (id: string) => {
     if (confirm('Are you sure you want to remove this applicant from the talent pool?')) {
-      const { error } = await supabase.from('job_applicants').delete().eq('id', id);
+      const { error } = await supabase.from('job_applications').delete().eq('id', id);
       if (!error) fetchApplicants();
     }
   };
@@ -432,23 +458,21 @@ const Careers: React.FC = () => {
               </div>
 
               <div className="space-y-4">
-                <label className="text-[10px] uppercase tracking-widest text-[#444] font-black">Job Description (Markdown Enabled)</label>
-                <textarea 
-                  rows={10}
-                  value={editingJob?.description} 
-                  onChange={e => setEditingJob({...editingJob!, description: e.target.value})}
-                  className="w-full bg-[#111] border border-[#1a1a1a] rounded-3xl px-8 py-8 focus:border-white outline-none text-sm leading-relaxed font-mono"
-                  placeholder="## Responsibilities... \n - Drive strategic value..."
-                  required
+                <label className="text-[10px] uppercase tracking-widest text-[#444] font-black">Job Description</label>
+                <MarkdownEditor
+                  value={editingJob?.description || ''}
+                  onChange={description => setEditingJob(prev => prev && {...prev, description})}
+                  onUploadingChange={setDescriptionUploading}
+                  placeholder="Describe the role, responsibilities and requirements..."
                 />
               </div>
 
               <div className="flex justify-end gap-6 pt-8 border-t border-[#1a1a1a]">
-                <button type="button" onClick={() => setIsEditorOpen(false)} className="px-8 py-3 rounded-full text-[10px] font-black uppercase tracking-widest hover:bg-white/5 transition-all text-[#444] hover:text-white" disabled={saving}>Discard Draft</button>
+                <button type="button" onClick={() => setIsEditorOpen(false)} className="px-8 py-3 rounded-full text-[10px] font-black uppercase tracking-widest hover:bg-white/5 transition-all text-[#444] hover:text-white" disabled={saving || descriptionUploading}>Discard Draft</button>
                 <button 
                   type="submit" 
                   className="px-14 py-4 bg-white text-black rounded-full font-black uppercase text-[10px] tracking-widest hover:bg-[#eee] transition-all shadow-[0_10px_40px_rgba(255,255,255,0.1)] flex items-center gap-2"
-                  disabled={saving}
+                  disabled={saving || descriptionUploading}
                 >
                   {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                   {saving ? 'Syncing...' : 'Deploy Vacancy'}

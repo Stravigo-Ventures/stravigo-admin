@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase, uploadImage } from '../supabase';
 import { Insight } from '../types';
+import MarkdownEditor from '../components/MarkdownEditor';
 import { 
   Plus, 
   Search, 
@@ -31,6 +32,7 @@ const Insights: React.FC = () => {
   const [editingInsight, setEditingInsight] = useState<Partial<Insight> | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [bodyUploading, setBodyUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -100,6 +102,7 @@ const Insights: React.FC = () => {
 
   const stripMarkdown = (md: string) => {
     return md
+      .replace(/!\[.*?\]\(.*?\)/g, '') // Drop images
       .replace(/[#*`>]/g, '') // Remove simple markdown symbols
       .replace(/\[(.*?)\]\(.*?\)/g, '$1') // Keep link text
       .trim();
@@ -431,13 +434,12 @@ const Insights: React.FC = () => {
 
               <div className="space-y-4">
                 <label className="text-[10px] uppercase tracking-widest text-[#444] font-black">Content Body (Strategic Narrative)</label>
-                <textarea 
-                  rows={15}
-                  value={editingInsight?.content_body} 
-                  onChange={e => setEditingInsight({...editingInsight!, content_body: e.target.value})}
-                  className="w-full bg-[#111] border border-[#222] rounded-2xl px-8 py-8 focus:border-white outline-none font-mono text-sm leading-relaxed"
-                  placeholder="## Start your story here..."
-                  required
+                <MarkdownEditor
+                  value={editingInsight?.content_body || ''}
+                  onChange={content_body => setEditingInsight(prev => prev && {...prev, content_body})}
+                  onUploadingChange={setBodyUploading}
+                  placeholder="Start your story here..."
+                  height={560}
                 />
               </div>
 
@@ -530,11 +532,11 @@ const Insights: React.FC = () => {
               </div>
 
               <div className="pt-10 flex justify-end gap-6 border-t border-[#1a1a1a]">
-                <button type="button" onClick={() => setIsEditorOpen(false)} className="px-10 py-4 rounded-full text-[10px] font-black uppercase tracking-widest hover:bg-white/5 transition-all text-[#444] hover:text-white" disabled={saving || uploading}>Discard Draft</button>
+                <button type="button" onClick={() => setIsEditorOpen(false)} className="px-10 py-4 rounded-full text-[10px] font-black uppercase tracking-widest hover:bg-white/5 transition-all text-[#444] hover:text-white" disabled={saving || uploading || bodyUploading}>Discard Draft</button>
                 <button 
                   type="submit" 
                   className="px-14 py-4 bg-white text-black rounded-full font-black uppercase text-[10px] tracking-[0.2em] hover:bg-[#eee] transition-all shadow-[0_10px_40px_rgba(255,255,255,0.1)] flex items-center gap-2" 
-                  disabled={saving || uploading}
+                  disabled={saving || uploading || bodyUploading}
                 >
                   {saving ? <Loader2 className="animate-spin w-4 h-4 text-black" /> : <Zap size={16} />}
                   {saving ? 'Synchronizing...' : (editingInsight?.id ? 'Deploy Intelligence' : 'Publish Article')}
